@@ -1,0 +1,14 @@
+# 含 Gmail 密碼的設定檔，不要上傳
+config.properties
+
+# 編譯產生的檔案
+target/
+bin/
+*.class
+
+# 編輯器
+.vscode/
+.idea/
+.settings/
+.project
+.classpath
