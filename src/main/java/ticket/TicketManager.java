@@ -8,11 +8,6 @@ import java.util.regex.Pattern;
 
 /** Control：協調取號流程（CRC Card 2），檢查順序依 FR1.2。 */
 public class TicketManager {
-    /** takeTicket 的結果：失敗時有 errorMessage，成功時有 ticket。 */
-    public record TakeTicketResult(String errorMessage, Ticket ticket) {
-        public boolean isSuccess() { return ticket != null; }
-    }
-
     private static final Pattern MOBILE = Pattern.compile("^09\\d{8}$");
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
@@ -38,39 +33,52 @@ public class TicketManager {
         }
     }
 
-    /** 依 FR1.2 順序協調取號：①開放時間 → ②輸入格式 → ③手機重複。 */
-    public synchronized TakeTicketResult takeTicket(String mobileNumber, String email, String queueCode) {
+    /**
+     * 依 FR1.2 順序協調取號：①開放時間 → ②輸入格式 → ③手機重複。
+     * 成功：回傳取號完成畫面資料（由 buildConfirmationInfo 整理）。
+     * 失敗時丟出例外，例外訊息即要顯示給顧客的錯誤訊息：
+     *   IllegalArgumentException：輸入格式錯誤（UCD S-1 1a–3a），回到步驟 3 讓顧客重填；
+     *   IllegalStateException：其他錯誤（UCD 4a、6a），流程結束。
+     */
+    public synchronized String takeTicket(String mobileNumber, String email, String queueCode) {
         mobileNumber = mobileNumber == null ? "" : mobileNumber.trim();
         email = email == null ? "" : email.trim();
+        LocalDateTime now = LocalDateTime.now();
 
-        // ① 系統開放時間
-        if (!store.isWithinTicketHours(LocalDateTime.now())) {
-            return new TakeTicketResult("不可取號", null);
+        // ① 系統開放時間（UCD 4a：流程結束）
+        if (!store.isWithinTicketHours(now)) {
+            throw new IllegalStateException("不可取號");
         }
-        // ② 輸入格式
+        // ② 輸入格式（UCD S-1 1a–3a：回到步驟 3 重填）
         String error = validateInput(mobileNumber, email);
         if (!error.isEmpty()) {
-            return new TakeTicketResult(error, null);
+            throw new IllegalArgumentException(error);
         }
-        // ③ 手機號碼是否已有有效號碼
+        // ③ 手機號碼是否已有有效號碼（UCD 6a：流程結束）
         if (hasActiveTicket(mobileNumber)) {
-            return new TakeTicketResult("本手機號碼已取號，不可重複取號", null);
+            throw new IllegalStateException("本手機號碼已取號，不可重複取號");
         }
 
         Queue queue = findQueue(queueCode);
-        if (queue == null || !queue.hasNumberLeft()) {
-            return new TakeTicketResult("此隊伍今日號碼已發完，請電話聯絡店家", null);
+        if (queue == null) {
+            throw new IllegalStateException("不可取號");
+        }
+        // 圖上只在顯示表單前重置（UCD 步驟 1）；若表單是 7:00 前開啟、7:00 後才送出，
+        // 那次重置會被跳過，所以發號前再確認一次，避免號碼接續前一天。
+        queue.resetIfNeeded(now);
+        if (!queue.hasNumberLeft()) {
+            throw new IllegalStateException("此隊伍今日號碼已發完，請電話聯絡店家");
         }
         String checkInCode = generateCheckInCode();
         if (checkInCode == null) {
-            return new TakeTicketResult("今日報到驗證碼已用完，請電話聯絡店家", null);
+            throw new IllegalStateException("今日報到驗證碼已用完，請電話聯絡店家");
         }
 
         Ticket ticket = queue.issueTicket(mobileNumber, email, checkInCode);
         tickets.add(ticket);
 
         emailSender.sendTicketEmail(ticket); // 不回傳；成功或失敗都不中斷流程
-        return new TakeTicketResult("", ticket);
+        return buildConfirmationInfo(ticket, queue);
     }
 
     /** 檢查欄位與格式，回傳錯誤訊息；通過時回傳空字串。 */
@@ -114,9 +122,11 @@ public class TicketManager {
     private String generateCheckInCode() {
         java.time.LocalDate today = LocalDateTime.now().toLocalDate();
         java.util.Set<String> used = new java.util.HashSet<>();
-        for (Ticket t : tickets) {
-            if (t.getIssuedTime().toLocalDate().equals(today)) {
-                used.add(t.getCheckInCode());
+        for (Ticket t : tickets) { // 循序圖：loop for each Ticket issued earlier
+            String code = t.getCheckInCode();
+            LocalDateTime issuedTime = t.getIssuedTime();
+            if (issuedTime.toLocalDate().equals(today)) {
+                used.add(code);
             }
         }
         if (used.size() >= 10000) {
@@ -130,29 +140,37 @@ public class TicketManager {
     }
 
     /** 整理取號完成畫面資料（每行「標籤：內容」）。 */
-    public String buildConfirmationInfo(Ticket ticket, Queue queue) {
-        return "候位號碼：" + ticket.getTicketNumber() + "\n"
-             + "報到驗證碼：" + ticket.getCheckInCode() + "\n"
-             + store.getStoreInfo() + "\n"
-             + "用餐人數：" + queue.getPartySizeRange() + " 人\n"
-             + "取號時間：" + ticket.getIssuedTime().format(
+    private String buildConfirmationInfo(Ticket ticket, Queue queue) {
+        // 呼叫順序依循序圖：Ticket → Queue → Store
+        String ticketNumber = ticket.getTicketNumber();
+        String checkInCode = ticket.getCheckInCode();
+        LocalDateTime issuedTime = ticket.getIssuedTime();
+        String partySizeRange = queue.getPartySizeRange();
+        String storeInfo = store.getStoreInfo();
+
+        return "候位號碼：" + ticketNumber + "\n"
+             + "報到驗證碼：" + checkInCode + "\n"
+             + storeInfo + "\n"
+             + "用餐人數：" + partySizeRange + " 人\n"
+             + "取號時間：" + issuedTime.format(
                      java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss"));
     }
 
-    // ---- 以下為「連結開啟取號完成頁」需要的輔助方法（CRC 未列，見說明） ----
+    // ---- 以下為「email 連結開啟取號完成頁」用的輔助方法 ----
+    // 屬於 Send Email Notification use case（循序圖以 Ref 表示），不在 Take Ticket 的 Class Diagram 上。
 
-    /** 依 ticketId 找 Ticket（email 內連結用）；找不到回傳 null。 */
-    public synchronized Ticket findTicket(long ticketId) {
+    /** 依 ticketId 取得取號完成畫面資料（email 內連結用）；找不到回傳 null。 */
+    public synchronized String getConfirmationInfo(long ticketId) {
         for (Ticket t : tickets) {
             if (t.getTicketId() == ticketId) {
-                return t;
+                return buildConfirmationInfo(t, findQueueOf(t));
             }
         }
         return null;
     }
 
     /** 由候位號碼開頭字母（A/B/C）取回該 Ticket 所屬隊伍。 */
-    public Queue findQueueOf(Ticket ticket) {
+    private Queue findQueueOf(Ticket ticket) {
         return findQueue(ticket.getTicketNumber().substring(0, 1));
     }
 }

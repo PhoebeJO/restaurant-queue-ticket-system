@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * Boundary：取號網頁（CRC Card 1）。只負責顯示與接收輸入，流程交給 TicketManager。
- * 路由：GET /  取號表單；POST /ticket  送出取號；GET /ticket/{id}  取號完成畫面。
+ * 路由：GET /  取號表單；POST /ticket  送出取號並直接顯示取號完成畫面；GET /ticket/{id}  email 連結開啟取號完成畫面。
  */
 public class TicketWebPage {
     private final TicketManager manager;
@@ -40,7 +40,7 @@ public class TicketWebPage {
             } else if (path.equals("/ticket") && method.equals("POST")) {
                 submitTicketRequest(ex);
             } else if (path.startsWith("/ticket/") && method.equals("GET")) {
-                showConfirmation(ex, path.substring("/ticket/".length()));
+                showLinkedConfirmation(ex, path.substring("/ticket/".length()));
             } else {
                 send(ex, 404, page("找不到頁面", "<p class=\"msg\">找不到頁面</p><p><a href=\"/\">回到取號頁面</a></p>"));
             }
@@ -53,7 +53,7 @@ public class TicketWebPage {
     // ------------------------------------------------------------------
     // CRC：showTicketForm — 顯示表單前先請 TicketManager 視需要重置號碼
     // ------------------------------------------------------------------
-    private void showTicketForm(HttpExchange ex) throws IOException {
+    public void showTicketForm(HttpExchange ex) throws IOException {
         manager.resetQueuesIfNeeded();
         send(ex, 200, renderForm("", "", "A", null));
     }
@@ -61,25 +61,33 @@ public class TicketWebPage {
     // ------------------------------------------------------------------
     // CRC：submitTicketRequest — 接收手機、email、人數按鈕(A/B/C)，轉交 TicketManager
     // ------------------------------------------------------------------
-    private void submitTicketRequest(HttpExchange ex) throws IOException {
+    public void submitTicketRequest(HttpExchange ex) throws IOException {
         Map<String, String> form = parseForm(ex);
         String mobile = form.getOrDefault("mobileNumber", "");
         String email = form.getOrDefault("email", "");
         String queueCode = form.getOrDefault("queueCode", "A");
 
-        TicketManager.TakeTicketResult result = manager.takeTicket(mobile, email, queueCode);
-        if (result.isSuccess()) {
-            // 轉到取號完成畫面（重新整理不會重複取號）
-            ex.getResponseHeaders().set("Location", "/ticket/" + result.ticket().getTicketId());
-            ex.sendResponseHeaders(303, -1);
-            ex.close();
-        } else {
-            showError(ex, result.errorMessage(), mobile, email, queueCode);
+        try {
+            String info = manager.takeTicket(mobile, email, queueCode);
+            showConfirmation(ex, info);
+        } catch (IllegalArgumentException e) {
+            // 輸入格式錯誤（UCD S-1 1a–3a）：回到步驟 3，保留已輸入內容讓顧客重填
+            showError(ex, e.getMessage(), mobile, email, queueCode);
+        } catch (IllegalStateException e) {
+            // 不可取號、已持有號碼等（UCD 4a、6a）：顯示訊息後流程結束
+            showError(ex, e.getMessage());
         }
     }
 
-    // CRC：showError — 顯示錯誤訊息（保留顧客已輸入的內容）
-    private void showError(HttpExchange ex, String message, String mobile, String email, String queueCode)
+    // CRC：showError — 顯示錯誤訊息，流程結束（活動圖：Show "Ticket not available" / "Already has a Ticket" → 結束）
+    public void showError(HttpExchange ex, String message) throws IOException {
+        send(ex, 200, page("無法取號",
+                "<h1>無法取號</h1><p class=\"error\">" + esc(message) + "</p>"
+                + "<p><a href=\"/\">回到取號頁面</a></p>"));
+    }
+
+    // CRC：showError — 顯示錯誤訊息並回到輸入步驟（活動圖：Show error message → 回到輸入）
+    public void showError(HttpExchange ex, String message, String mobile, String email, String queueCode)
             throws IOException {
         send(ex, 200, renderForm(mobile, email, queueCode, message));
     }
@@ -87,18 +95,7 @@ public class TicketWebPage {
     // ------------------------------------------------------------------
     // CRC：showConfirmation — 顯示取號完成畫面，加上 FR1.9.6–1.9.11 的固定文字與按鈕
     // ------------------------------------------------------------------
-    private void showConfirmation(HttpExchange ex, String idText) throws IOException {
-        Ticket ticket = null;
-        try {
-            ticket = manager.findTicket(Long.parseLong(idText));
-        } catch (NumberFormatException ignored) { }
-        if (ticket == null) {
-            send(ex, 404, page("找不到候位號碼",
-                    "<p class=\"msg\">找不到此候位號碼。</p><p><a href=\"/\">回到取號頁面</a></p>"));
-            return;
-        }
-        String info = manager.buildConfirmationInfo(ticket, manager.findQueueOf(ticket));
-
+    public void showConfirmation(HttpExchange ex, String info) throws IOException {
         StringBuilder rows = new StringBuilder();
         for (String line : info.split("\n")) {
             int i = line.indexOf('：');
@@ -123,12 +120,27 @@ public class TicketWebPage {
             + "<h2>叫號規則說明</h2>"
             + "<p>已現場報到的顧客將依候位號碼順序叫號，叫號時會寄送 email 通知。"
             + "若叫號後 3 分鐘內未入座，您的候位號碼將自動取消，需重新取號。</p>"
-            // 本次不實作的按鈕：外觀正常，按下沒有反應（type=button 且不綁任何動作）
+            // 取消候位號碼（Cancel Ticket）不屬於 Take Ticket，本次不實作：按下沒有反應
+            // 查看候位組數：FR2.2 本次不實作，按下顯示「此功能尚未開放」
             + "<div class=\"actions\">"
             + "<button type=\"button\" class=\"secondary\">取消候位號碼</button>"
-            + "<button type=\"button\" class=\"secondary\">查看候位組數</button>"
+            + "<button type=\"button\" class=\"secondary\" onclick=\"alert('此功能尚未開放')\">查看候位組數</button>"
             + "</div>";
         send(ex, 200, page("取號完成", body));
+    }
+
+    // email 連結：GET /ticket/{id}，依 ticketId 重新顯示取號完成畫面（Send Email Notification 用）
+    private void showLinkedConfirmation(HttpExchange ex, String idText) throws IOException {
+        String info = null;
+        try {
+            info = manager.getConfirmationInfo(Long.parseLong(idText));
+        } catch (NumberFormatException ignored) { }
+        if (info == null) {
+            send(ex, 404, page("找不到候位號碼",
+                    "<p class=\"msg\">找不到此候位號碼。</p><p><a href=\"/\">回到取號頁面</a></p>"));
+            return;
+        }
+        showConfirmation(ex, info);
     }
 
     // ------------------------------------------------------------------
