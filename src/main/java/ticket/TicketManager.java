@@ -70,9 +70,6 @@ public class TicketManager {
             throw new IllegalStateException("此隊伍今日號碼已發完，請電話聯絡店家");
         }
         String checkInCode = generateCheckInCode();
-        if (checkInCode == null) {
-            throw new IllegalStateException("今日報到驗證碼已用完，請電話聯絡店家");
-        }
 
         Ticket ticket = queue.issueTicket(mobileNumber, email, checkInCode);
         tickets.add(ticket);
@@ -118,7 +115,10 @@ public class TicketManager {
         return null;
     }
 
-    /** 產生當天不重複的 4 位數報到驗證碼；全部用完回傳 null。 */
+    /**
+     * 產生當天不重複的 4 位數報到驗證碼。
+     * 每隊每日最多 999 號，一天發出的號碼遠少於 10,000 組，不會發生驗證碼用完的情況。
+     */
     private String generateCheckInCode() {
         java.time.LocalDate today = LocalDateTime.now().toLocalDate();
         java.util.Set<String> used = new java.util.HashSet<>();
@@ -128,9 +128,6 @@ public class TicketManager {
             if (issuedTime.toLocalDate().equals(today)) {
                 used.add(code);
             }
-        }
-        if (used.size() >= 10000) {
-            return null;
         }
         String code;
         do {

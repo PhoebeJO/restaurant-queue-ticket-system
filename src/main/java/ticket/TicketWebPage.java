@@ -16,6 +16,10 @@ import java.util.Map;
  * 路由：GET /  取號表單；POST /ticket  送出取號並直接顯示取號完成畫面；GET /ticket/{id}  email 連結開啟取號完成畫面。
  */
 public class TicketWebPage {
+    /** 本次不實作的按鈕：按下後在頁面下方顯示「此功能尚未開放」。 */
+    private static final String NOT_AVAILABLE_JS =
+            "document.getElementById('notice').textContent='此功能尚未開放'";
+
     private final TicketManager manager;
     private final int port;
 
@@ -120,12 +124,13 @@ public class TicketWebPage {
             + "<h2>叫號規則說明</h2>"
             + "<p>已現場報到的顧客將依候位號碼順序叫號，叫號時會寄送 email 通知。"
             + "若叫號後 3 分鐘內未入座，您的候位號碼將自動取消，需重新取號。</p>"
-            // 取消候位號碼（Cancel Ticket）不屬於 Take Ticket，本次不實作：按下沒有反應
-            // 查看候位組數：FR2.2 本次不實作，按下顯示「此功能尚未開放」
+            // 本次不實作的兩個按鈕，按下都在頁面上顯示「此功能尚未開放」：
+            // 查看候位組數依 FR2.2；取消候位號碼比照 FR2.2（Cancel Ticket 本次不實作）
             + "<div class=\"actions\">"
-            + "<button type=\"button\" class=\"secondary\">取消候位號碼</button>"
-            + "<button type=\"button\" class=\"secondary\" onclick=\"alert('此功能尚未開放')\">查看候位組數</button>"
-            + "</div>";
+            + "<button type=\"button\" class=\"secondary\" onclick=\"" + NOT_AVAILABLE_JS + "\">取消候位號碼</button>"
+            + "<button type=\"button\" class=\"secondary\" onclick=\"" + NOT_AVAILABLE_JS + "\">查看候位組數</button>"
+            + "</div>"
+            + "<p id=\"notice\" class=\"notice\" role=\"status\"></p>";
         send(ex, 200, page("取號完成", body));
     }
 
@@ -208,7 +213,16 @@ public class TicketWebPage {
             + "td.big{font-size:26px;font-weight:bold;letter-spacing:2px}"
             + "p{margin:0 0 8px;font-size:14px}"
             + ".msg{font-size:16px}"
-            + "</style></head><body><main>" + body + "</main></body></html>";
+            + ".notice{margin:12px 0 0;font-size:14px;color:#d33;text-align:center;min-height:1em}"
+            + ".demo{background:#fff4d6;color:#7a5600;font-size:13px;text-align:center;padding:6px 12px}"
+            + "</style></head><body>" + demoBanner() + "<main>" + body + "</main></body></html>";
+    }
+
+    /** 展示模式（TICKET_DEMO=1）時，在每頁上方標示「不限制系統開放時間」，避免誤以為沒有時間檢查。 */
+    private String demoBanner() {
+        return "1".equals(Main.setting("TICKET_DEMO", ""))
+                ? "<div class=\"demo\">展示模式：不限制系統開放時間（正式運作為 11:00–20:30）</div>"
+                : "";
     }
 
     // ------------------------------------------------------------------
