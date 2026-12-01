@@ -25,7 +25,13 @@ public class TicketManager {
         queues.add(new Queue(3L, "C", 5, 7));
     }
 
-    /** 顯示取號表單前，請三個隊伍視需要重置號碼（FR1.6）。 */
+    /**
+     * 顯示取號表單前，請三個隊伍視需要重置號碼（FR1.6）。
+     *
+     * <p><b>已知限制：</b>若顧客前一天開啟取號頁未送出、隔天開放時間內才送出，
+     * 且為當天第一個請求（即送出前沒有任何人開啟過表單），號碼可能接續前一天。
+     * 組內已評估此情況發生機率低，接受此限制。
+     */
     public void resetQueuesIfNeeded() {
         LocalDateTime now = LocalDateTime.now();
         for (Queue q : queues) {
@@ -60,14 +66,9 @@ public class TicketManager {
         }
 
         Queue queue = findQueue(queueCode);
+        // 正常操作只有三個按鈕，不會送出其他代碼，此為防護。
         if (queue == null) {
-            throw new IllegalStateException("不可取號");
-        }
-        // 圖上只在顯示表單前重置（UCD 步驟 1）；若表單是 7:00 前開啟、7:00 後才送出，
-        // 那次重置會被跳過，所以發號前再確認一次，避免號碼接續前一天。
-        queue.resetIfNeeded(now);
-        if (!queue.hasNumberLeft()) {
-            throw new IllegalStateException("此隊伍今日號碼已發完，請電話聯絡店家");
+            throw new IllegalArgumentException("請選擇用餐人數");
         }
         String checkInCode = generateCheckInCode();
 
