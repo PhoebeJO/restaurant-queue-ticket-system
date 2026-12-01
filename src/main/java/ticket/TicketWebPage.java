@@ -153,9 +153,12 @@ public class TicketWebPage {
     // ------------------------------------------------------------------
     private String renderForm(String mobile, String email, String queueCode, String error) {
         String[][] options = {{"A", "1–2 人"}, {"B", "3–4 人"}, {"C", "5–7 人"}};
+        // 正常操作只有三個按鈕，不會送出其他代碼，此為防護。
+        String safeCode = (queueCode.equals("A") || queueCode.equals("B") || queueCode.equals("C"))
+                ? queueCode : "A";
         StringBuilder sizes = new StringBuilder();
         for (String[] o : options) {
-            boolean checked = o[0].equals(queueCode);
+            boolean checked = o[0].equals(safeCode);
             sizes.append("<label class=\"size\"><input type=\"radio\" name=\"queueCode\" value=\"")
                  .append(o[0]).append("\"").append(checked ? " checked" : "").append("><span>")
                  .append(o[1]).append("</span></label>");

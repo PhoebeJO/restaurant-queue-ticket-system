@@ -32,11 +32,12 @@ public class Queue {
         return new Ticket(this, number, checkInCode, mobileNumber, email);
     }
 
-    /** 本隊伍是否還有號碼可發（每隊每日上限 999）。 */
-    public synchronized boolean hasNumberLeft() { return lastNumber < MAX_NUMBER; }
-
-    /** 產生本隊伍下一個候位號碼，例如 B005。 */
+    /** 產生本隊伍下一個候位號碼，例如 B005。
+     *  FR1.6：每隊每日最多 999 號，實務上不會發生，程式僅做防護。 */
     private String nextTicketNumber() {
+        if (lastNumber >= MAX_NUMBER) {
+            throw new IllegalStateException("此隊伍今日號碼已發完，請電話聯絡店家");
+        }
         lastNumber++;
         return String.format("%s%03d", queueCode, lastNumber);
     }
