@@ -10,8 +10,8 @@ public class Store {
     private String address;
     private LocalTime openTime;        // 營業開始 11:00
     private LocalTime closeTime;       // 營業結束 21:00
-    private LocalTime ticketStartTime; // 系統開放 11:00（含）
-    private LocalTime ticketEndTime;   // 系統結束 20:30（不含）
+    private LocalTime ticketStartTime; // 系統開放 11:00（含）；展示模式時由 Main 設為全天
+    private LocalTime ticketEndTime;   // 系統結束 20:30（不含）；展示模式時由 Main 設為全天
 
     public Store(Long storeId, String storeName, String address,
                  LocalTime openTime, LocalTime closeTime,

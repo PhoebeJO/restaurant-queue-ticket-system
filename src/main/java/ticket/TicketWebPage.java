@@ -75,7 +75,7 @@ public class TicketWebPage {
             String info = manager.takeTicket(mobile, email, queueCode);
             showConfirmation(ex, info);
         } catch (IllegalArgumentException e) {
-            // 輸入格式錯誤（UCD S-1 1a–3a）：回到步驟 3，保留已輸入內容讓顧客重填
+            // 輸入格式錯誤（UCD S-1 1a–3a）或隊伍代碼錯誤（防護）：回到步驟 3，保留已輸入內容讓顧客重填
             showError(ex, e.getMessage(), mobile, email, queueCode);
         } catch (IllegalStateException e) {
             // 不可取號、已持有號碼等（UCD 4a、6a）：顯示訊息後流程結束
@@ -163,8 +163,9 @@ public class TicketWebPage {
                  .append(o[0]).append("\"").append(checked ? " checked" : "").append("><span>")
                  .append(o[1]).append("</span></label>");
         }
+        // 錯誤訊息可能有多則（手機與 email 格式皆錯），以換行分隔，每則顯示一行
         String errorHtml = (error == null || error.isEmpty())
-                ? "" : "<p class=\"error\">" + esc(error) + "</p>";
+                ? "" : "<p class=\"error\">" + esc(error).replace("\n", "<br>") + "</p>";
 
         String body = "<h1>線上取號</h1>"
             + errorHtml

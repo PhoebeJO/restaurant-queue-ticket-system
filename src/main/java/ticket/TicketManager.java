@@ -43,8 +43,10 @@ public class TicketManager {
      * 依 FR1.2 順序協調取號：①開放時間 → ②輸入格式 → ③手機重複。
      * 成功：回傳取號完成畫面資料（由 buildConfirmationInfo 整理）。
      * 失敗時丟出例外，例外訊息即要顯示給顧客的錯誤訊息：
-     *   IllegalArgumentException：輸入格式錯誤（UCD S-1 1a–3a），回到步驟 3 讓顧客重填；
-     *   IllegalStateException：其他錯誤（UCD 4a、6a），流程結束。
+     *   IllegalArgumentException：輸入格式錯誤（UCD S-1 1a–3a）及隊伍代碼錯誤（防護），
+     *                             回到步驟 3 讓顧客重填；多則訊息以換行分隔；
+     *   IllegalStateException：不可取號（UCD 4a）、已持有號碼（UCD 6a），
+     *                          及 999 號用完（防護，由 Queue 丟出），流程結束。
      */
     public synchronized String takeTicket(String mobileNumber, String email, String queueCode) {
         mobileNumber = mobileNumber == null ? "" : mobileNumber.trim();
@@ -79,18 +81,23 @@ public class TicketManager {
         return buildConfirmationInfo(ticket, queue);
     }
 
-    /** 檢查欄位與格式，回傳錯誤訊息；通過時回傳空字串。 */
+    /**
+     * 檢查欄位與格式（UCD S-1），回傳錯誤訊息；通過時回傳空字串。
+     * 有欄位未填時只回傳「請填寫所有欄位」；兩欄都有填時，手機與 email 格式都檢查，
+     * 兩者皆錯就一次回傳兩則訊息（以換行分隔），顧客不必改一欄、送一次。
+     */
     private String validateInput(String mobileNumber, String email) {
         if (mobileNumber.isEmpty() || email.isEmpty()) {
             return "請填寫所有欄位";
         }
+        List<String> errors = new ArrayList<>();
         if (!MOBILE.matcher(mobileNumber).matches()) {
-            return "手機號碼格式錯誤，請重新填寫";
+            errors.add("手機號碼格式錯誤，請重新填寫");
         }
         if (!EMAIL.matcher(email).matches()) {
-            return "Email 格式錯誤，請重新填寫";
+            errors.add("Email 格式錯誤，請重新填寫");
         }
-        return "";
+        return String.join("\n", errors);
     }
 
     /** 該手機號碼是否已持有待報到、候位中或已叫號的號碼。 */

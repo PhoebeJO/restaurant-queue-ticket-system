@@ -14,7 +14,9 @@ public class Ticket {
     private static long nextId = 1; // {static} 所有 Ticket 共用
 
     private Long ticketId;
-    private Queue queue;            // Queue issues Ticket 關聯（不當成一般屬性）
+    // Queue issues Ticket 關聯（不當成一般屬性）。類別圖沒有 getQueue()，
+    // 所以 email 連結頁改由 TicketManager.findQueueOf() 以號碼字首找回隊伍。
+    private Queue queue;
     private String ticketNumber;
     private String checkInCode;
     private String mobileNumber;

@@ -12,7 +12,7 @@ import java.util.Base64;
 /**
  * Boundary：與外部郵件系統的介面（CRC Card 6）。不保存任何紀錄。
  * 只用 Java 內建功能寄信（不需要額外套件）。
- * SMTP 設定從 config.properties 讀取：SMTP_HOST、SMTP_PORT（465 或 587）、SMTP_USER、SMTP_PASS、MAIL_FROM。
+ * SMTP 設定從 config.properties 或同名環境變數讀取（環境變數優先）：SMTP_HOST、SMTP_PORT（465 或 587）、SMTP_USER、SMTP_PASS、MAIL_FROM。
  */
 public class EmailSender {
     private String confirmationPageUrl; // 例如 http://localhost:8080/ticket/

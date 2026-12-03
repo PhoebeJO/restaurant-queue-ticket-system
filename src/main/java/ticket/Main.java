@@ -18,6 +18,7 @@ public class Main {
         String baseUrl = envOr("BASE_URL", "http://localhost:" + port);
         boolean demo = "1".equals(setting("TICKET_DEMO", ""));
 
+        // 展示模式：系統開放時間設為全天（00:00～23:59），方便隨時展示；正式為 11:00（含）～20:30（不含）
         LocalTime ticketStart = demo ? LocalTime.MIN : LocalTime.of(11, 0);
         LocalTime ticketEnd = demo ? LocalTime.MAX : LocalTime.of(20, 30);
         if (demo) System.out.println("【展示模式】不限制系統開放時間");

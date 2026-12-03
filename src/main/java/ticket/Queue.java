@@ -33,7 +33,8 @@ public class Queue {
     }
 
     /** 產生本隊伍下一個候位號碼，例如 B005。
-     *  FR1.6：每隊每日最多 999 號，實務上不會發生，程式僅做防護。 */
+     *  FR1.6：每隊每日最多 999 號，實務上不會發生，程式僅做防護；
+     *  超過時丟出 IllegalStateException，取號流程結束（網頁顯示「此隊伍今日號碼已發完」）。 */
     private String nextTicketNumber() {
         if (lastNumber >= MAX_NUMBER) {
             throw new IllegalStateException("此隊伍今日號碼已發完，請電話聯絡店家");
